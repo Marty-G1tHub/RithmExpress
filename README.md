@@ -1,0 +1,108 @@
+# RithmExpress
+
+Rithmic / ATAS 行情线路优化工具包，适用于任意 Ubuntu / Debian VPS（独立项目，不依赖任何特定代理部署脚本）。
+*A standalone toolkit for tuning a generic Ubuntu/Debian VPS for Rithmic / ATAS market data: curated endpoint lists, server TCP tuning, route & latency checks, server-side direct pins for xray / sing-box / hysteria2, and client rule generators for mihomo / sing-box.*
+
+> 适用场景：你在一台 VPS 上跑代理（xray / sing-box / hysteria2 任意组合，或者暂时还没有），客户端用 ATAS / R|Trader Pro / R|API 连 Rithmic，希望行情连接**稳定、直出、不被 WARP / 其他上游抢走**。
+> 本工具**不假设**你的 VPS 在哪、到 Rithmic 走哪条线路（芝加哥、纽约、AWS 亚洲网关都可能），一律以本机实测为准。
+
+## 功能
+
+| 模块 | 作用 | 是否改系统 |
+|---|---|---|
+| `lists/` | Rithmic / ATAS 域名与网段清单，附来源与置信度（`lists/SOURCES.md`） | — |
+| `install.sh` | 服务器调优：BBR + fq（内核支持时）、空闲不慢启动、PMTU 探测、TCP keepalive、缓冲上限 | `--apply` 才改；可回滚 |
+| `tools/route-check.sh` | 解析 → 是否落在清单 → 本机出口（是否被隧道接口吃掉）→ 可选 mtr / traceroute | 只读 |
+| `tools/latency-test.sh` | 到网关的 TCP 建连延迟（+ 可选 ICMP），可出 CSV | 只读 |
+| `tools/detect-cores.sh` | 检测 xray / sing-box / hysteria2：二进制、systemd 单元、配置路径、是否已钉死 | 只读 |
+| `tools/gen-core-snippets.sh` | 打印服务端“直连钉死”片段（xray 路由规则 / sing-box 路由规则 / hysteria2 ACL） | 只打印 |
+| `tools/pin-cores.sh` | 把钉死规则自动插到 xray / sing-box 配置**最前面**；备份、校验、默认不重启 | `--apply` / `--remove` |
+| `tools/gen-client-rules.sh` | 客户端规则：mihomo（OpenClash / Clash Verge）、sing-box；指向**你已有的代理组**，不另建分组 | 只生成 |
+
+## 快速开始
+
+```bash
+sudo apt-get update && sudo apt-get install -y git jq   # 可选：mtr-tiny traceroute
+git clone https://github.com/Marty-G1tHub/RithmExpress.git && cd RithmExpress
+sudo ./install.sh                 # 只读检查：当前值 / 计划改动 / 已装代理核心
+sudo ./install.sh --apply         # 写入调优（自动备份原值），并安装命令 rithmexpress
+rithmexpress latency              # 到 Rithmic / ATAS 网关的延迟
+rithmexpress route                # 出口路由检查
+```
+
+回滚：`sudo ./install.sh --uninstall`（或 `sudo rithmexpress uninstall`）——删除调优文件，按安装前记录的原值恢复，删除 `/opt/rithmexpress` 与命令链接；备份保留在 `/var/backups/rithmexpress/`。
+
+## 服务器调优（install.sh）
+
+写入 `/etc/sysctl.d/99-zz-rithmexpress.conf`（文件名保证最后加载），立即生效，**不重启任何服务**：
+
+| 键 | 值 | 目的 |
+|---|---|---|
+| `net.core.default_qdisc` / `net.ipv4.tcp_congestion_control` | `fq` / `bbr` | 长距离链路吞吐与排队延迟更稳（内核不支持则跳过；`--no-bbr` 保留现状） |
+| `net.ipv4.tcp_slow_start_after_idle` | `0` | 行情时忙时闲，突发时不被压回小窗口 |
+| `net.ipv4.tcp_mtu_probing` | `1` | 中间盒丢 ICMP 时防止大包卡死 |
+| `net.ipv4.tcp_keepalive_time/intvl/probes` | `120/30/5`（`--keepalive T,I,P`） | 开了 SO_KEEPALIVE 的连接更快发现断线（默认 2 小时） |
+| `net.ipv4.tcp_notsent_lowat` | `131072` | 减少应用层排队延迟 |
+| `tcp_rmem` / `tcp_wmem` / `rmem_max` / `wmem_max` | 上限 16MB（`--buf-mb N`） | 带宽 × RTT 较大时不被缓冲上限卡住 |
+
+- 首次 `--apply` 把这些键的原值记到 `/var/lib/rithmexpress/orig.env`；重复 `--apply` 只更新配置、不覆盖原值。
+- `--check` 会列出其他 sysctl 文件里设置了同名键的地方（卸载后它们重新生效）。
+- 容器 / 老内核里不存在的键会警告并跳过。
+
+## 服务端“直连钉死”（可选）
+
+如果 VPS 上的代理把部分流量导向 WARP / WireGuard / 另一层上游，Rithmic 流量可能被误分流，导致延迟变大或连接被重置。钉死 = 在路由规则**最前面**加一条“Rithmic / ATAS 域名与网段 → 本机直出”。
+
+```bash
+rithmexpress detect                       # 看检测到了哪些核心、配置在哪
+sudo rithmexpress pin --check             # 只读：将做什么
+sudo rithmexpress pin --apply             # 备份 → 插入 → xray -test / sing-box check 校验 → 写回（默认不重启）
+sudo systemctl restart <你的单元>          # 或加 --restart（会断开现有连接几秒）
+sudo rithmexpress pin --remove            # 移除（同样备份、校验）
+```
+
+- 自定义路径：`rithmexpress pin --apply --core xray --config /path/to/config.json [--outbound 直连出站tag] [--unit 单元名]`。
+- 直连出站自动选择：xray 第一个带 tag 的 `freedom`，sing-box 第一个带 tag 的 `direct`；都没有时新增 `rx-direct`（移除时一并删除）。
+- 带注释的 JSON、多文件目录不会自动修改，请用 `rithmexpress snippets --core xray|sing-box` 手动粘贴。
+- **Hysteria2**（apernet/hysteria v2）使用 YAML ACL，不自动修改：`rithmexpress snippets --core hysteria2` 生成 `acl.inline` 行，放在最前面。
+- 清单更新后重新 `pin --apply` 即可（幂等，按新清单替换）。
+
+## 客户端规则
+
+规则指向你**已有**的代理组 / 出站（例如 `PROXY`、`节点选择`、`proxy`），不额外创建 Rithmic 分组：
+
+```bash
+# mihomo / OpenClash：直接粘到 rules: 里，GEOIP / MATCH 之前
+rithmexpress client-rules --group PROXY --format mihomo
+# mihomo rule-provider 文件（classical），配置里用 RULE-SET,rithmexpress,PROXY
+rithmexpress client-rules --group PROXY --format mihomo-provider -o out/rithmexpress.yaml
+# sing-box：route.rules 的一条
+rithmexpress client-rules --group proxy --format sing-box
+# sing-box 源格式规则集（可再 sing-box rule-set compile 成 .srs）
+rithmexpress client-rules --format sing-box-ruleset -o out/rithmexpress.json
+```
+
+IP 规则带 `no-resolve`（客户端拿到网关纯 IP 时命中，不触发 DNS）。只要域名规则：加 `--no-ip`。
+
+## 清单维护
+
+- 来源、置信度、排除项：`lists/SOURCES.md`。只收有来源的条目；不收运营商大段；AWS / ATAS 的 /32 可能变化（以域名规则为准），建议每季度用 `rithmexpress route` 复核。
+- 延迟测试目标：`lists/probe-targets.txt`（`标签 主机 端口`）。
+
+## 安全与开发
+
+- 所有修改都先备份到 `/var/backups/rithmexpress/<时间戳>/`（目录 700）；不收集、不上传任何数据；延迟测试只做 TCP 握手。
+- 测试（不碰真实系统，全部在临时假根目录里）：`bash tests/test.sh`（可选依赖 shellcheck / mihomo / sing-box / xray，缺失时 SKIP）。
+- 每个 clone 运行一次 `scripts/install-hooks.sh`：提交 / 推送前强制跑 `scripts/scan-secrets.sh`（工作树 + 历史）。把自己的真实 IP 等字面量逐行写进 `.scan-extra`（已 gitignore）。不要使用 `--no-verify`。
+
+## 目录
+
+```
+install.sh / uninstall.sh / rithmexpress   安装、卸载、命令入口
+lib/common.sh                              公共函数（清单、CIDR、sysctl、备份）
+lists/                                     域名 / 网段 / 探测目标 / 来源说明
+templates/sysctl-rithmexpress.conf.tpl     sysctl 模板
+tools/                                     route-check / latency-test / detect-cores / gen-core-snippets / pin-cores / gen-client-rules
+tests/                                     test.sh + fixtures
+scripts/ .githooks/                        脱敏扫描与 git 钩子
+```

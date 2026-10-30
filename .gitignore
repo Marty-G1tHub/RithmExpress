@@ -1,0 +1,10 @@
+# 本地字面量清单（真实 IP 等），供 scripts/scan-secrets.sh 使用，永不入库
+.scan-extra
+out/
+logs/
+*.log
+*.rlog
+*.bak
+*.orig
+*.rx-tmp.*
+__pycache__/

@@ -1,0 +1,10 @@
+# RithmExpress — Rithmic / ATAS 域名后缀（每行一个；# 开头为注释）。依据与置信度见 lists/SOURCES.md
+# Rithmic：R|API / R|Protocol / R|Trader Pro 连接参数里的四个域名（ritpz* / rituz* / rprotocol.* 都在其下）
+rithmic.com
+rithmic.net
+theomne.com
+theomne.net
+# ATAS 平台（官网 / 帮助 / 账户；ATAS 服务器反解为 *.atas.net）
+atas.net
+# ATAS 前身 Order Flow Trading（OFT.Platform.exe）：更新服务器与部分 ATAS 服务器反解在此域下
+orderflowtrading.net

@@ -1,0 +1,9 @@
+# RithmExpress 延迟测试目标：<标签> <主机或IP> <TCP端口>（# 注释）。只放公开的 Rithmic / ATAS 端点；自己可增删。
+# 主机名会在测试时解析（以 VPS 实际 DNS 为准）；IP 直测不依赖 DNS。
+rprotocol            rprotocol.rithmic.com   63100
+rituz00100-test      rituz00100.rithmic.com  65000
+chi-ritpz01000-net   38.65.210.66            64100
+chi-ritpz01004-net   184.105.22.231          64100
+chi-ritpz01001-net   38.65.202.203           64100
+rprotocol-net        128.177.47.163          63100
+live-md-net          208.97.247.100          64100

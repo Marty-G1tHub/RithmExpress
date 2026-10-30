@@ -1,0 +1,4 @@
+{
+  "inbounds": [{"tag": "socks-in", "listen": "127.0.0.1", "port": 10809, "protocol": "socks"}],
+  "outbounds": [{"tag": "block", "protocol": "blackhole"}]
+}

@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# RithmExpress 命令入口：rithmexpress <子命令> [参数]（安装后在 /usr/local/bin/rithmexpress）
+set -euo pipefail
+H="$(cd "$(dirname "$(readlink -f "$0")")" && pwd)"
+cmd="${1:-help}"; [ $# -gt 0 ] && shift
+case "$cmd" in
+  check|status)      exec "$H/install.sh" "--$cmd" "$@" ;;
+  apply)             exec "$H/install.sh" --apply "$@" ;;
+  uninstall)         exec "$H/install.sh" --uninstall "$@" ;;
+  route|route-check) exec "$H/tools/route-check.sh" "$@" ;;
+  latency|ping)      exec "$H/tools/latency-test.sh" "$@" ;;
+  detect)            exec "$H/tools/detect-cores.sh" "$@" ;;
+  snippets)          exec "$H/tools/gen-core-snippets.sh" "$@" ;;
+  pin)               exec "$H/tools/pin-cores.sh" "$@" ;;
+  client-rules|rules) exec "$H/tools/gen-client-rules.sh" "$@" ;;
+  version)           . "$H/lib/common.sh"; echo "RithmExpress $RX_VERSION" ;;
+  help|-h|--help)
+    cat <<'H'
+RithmExpress — Rithmic / ATAS 行情线路优化工具（Ubuntu / Debian VPS）
+
+  rithmexpress check                 只读检查：当前 sysctl、计划改动、已装代理核心
+  rithmexpress apply [选项]          写入服务器调优（BBR+fq、TCP 保活/缓冲），可回滚
+  rithmexpress uninstall             删除调优并恢复原值
+  rithmexpress status                安装状态与当前值
+  rithmexpress route [选项]          解析 → 是否在清单内 → 出口路由 / traceroute（只读）
+  rithmexpress latency [选项]        到 Rithmic / ATAS 网关的 TCP 建连 / ICMP 延迟
+  rithmexpress detect                检测 xray / sing-box / hysteria2 及其配置路径
+  rithmexpress snippets --core X     打印服务端“直连钉死”片段（xray / sing-box / hysteria2）
+  rithmexpress pin --check|--apply|--remove   把钉死规则插入/移除 xray / sing-box 配置（备份、校验、可选重启）
+  rithmexpress client-rules --group NAME --format F   生成客户端分流规则（mihomo / sing-box）
+各子命令 --help 查看详情。
+H
+    ;;
+  *) echo "未知子命令: $cmd（rithmexpress help）" >&2; exit 2 ;;
+esac

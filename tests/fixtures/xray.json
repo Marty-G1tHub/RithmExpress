@@ -1,0 +1,16 @@
+{
+  "log": {"loglevel": "warning"},
+  "inbounds": [{"tag": "socks-in", "listen": "127.0.0.1", "port": 10808, "protocol": "socks", "settings": {"udp": true}}],
+  "outbounds": [
+    {"tag": "direct", "protocol": "freedom"},
+    {"tag": "warp", "protocol": "freedom"},
+    {"tag": "block", "protocol": "blackhole"}
+  ],
+  "routing": {
+    "domainStrategy": "AsIs",
+    "rules": [
+      {"type": "field", "domain": ["domain:openai.com"], "outboundTag": "warp"},
+      {"type": "field", "ip": ["0.0.0.0/0"], "outboundTag": "warp"}
+    ]
+  }
+}

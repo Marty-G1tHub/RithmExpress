@@ -1,0 +1,14 @@
+{
+  "log": {"level": "warn"},
+  "inbounds": [{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 10810}],
+  "outbounds": [
+    {"type": "direct", "tag": "direct"},
+    {"type": "direct", "tag": "via-upstream"}
+  ],
+  "route": {
+    "rules": [
+      {"domain_suffix": ["openai.com"], "outbound": "via-upstream"}
+    ],
+    "final": "via-upstream"
+  }
+}
