@@ -21,7 +21,11 @@ xray_rules() { # tag -> JSON 数组（两条规则）
   jq -n --argjson d "$D" --argjson c "$C" --arg t "$1" \
     '[{type:"field",domain:($d|map("domain:"+.)),outboundTag:$t},{type:"field",ip:$c,outboundTag:$t}]'
 }
-singbox_rule() { jq -n --argjson d "$D" --argjson c "$C" --arg t "$1" '{domain_suffix:$d,ip_cidr:$c,outbound:$t}'; }
+# sing-box 单条规则内多字段为逻辑 AND，必须用 logical/or，否则纯 IP 行情连接会因缺少域名而漏过
+singbox_rule() {
+  jq -n --argjson d "$D" --argjson c "$C" --arg t "$1" \
+    '{type:"logical",mode:"or",rules:[{domain_suffix:$d},{ip_cidr:$c}],outbound:$t}'
+}
 hy2_acl() { local t=$1 x; while read -r x; do echo "    - $t(suffix:$x)"; done < <(domains); while read -r x; do echo "    - $t($x)"; done < <(cidrs); }
 
 emit() {
@@ -29,9 +33,11 @@ emit() {
     xray)
       echo "// Xray：插到 routing.rules 数组最前面（tag \"${OUT:-direct}\" 必须是 outbounds 里 protocol=freedom 的出站）"
       echo "// 若 routing.domainStrategy 为 AsIs，IP 规则只匹配客户端直接给 IP 的连接；域名规则覆盖按域名连接的情况。"
+      echo "// 双栈 VPS 建议给该 freedom 出站配置 \"settings\": {\"domainStrategy\": \"UseIPv4\"}，避免 IPv6 绕远。"
       xray_rules "${OUT:-direct}" | jq '.[]' ;;
     sing-box)
-      echo "// sing-box：插到 route.rules 数组最前面（\"${OUT:-direct}\" 必须是 type=direct 的出站；1.11+ 也可写 action:\"route\"）"
+      echo "// sing-box：插到 route.rules 中 sniff / hijack-dns 等预处理动作之后、WARP/上游分流规则之前（\"${OUT:-direct}\" 须为 type=direct 出站）"
+      echo "// 使用 logical/or 同时独立匹配域名与纯 IP 连接（单规则混写 domain_suffix + ip_cidr 会按 AND 匹配，导致纯 IP 连接漏过）。"
       singbox_rule "${OUT:-direct}" ;;
     hysteria2)
       echo "# Hysteria2 服务端（apernet/hysteria v2）：放在 acl.inline 列表最前面；${OUT:-direct} 是内置直连出站"
