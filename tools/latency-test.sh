@@ -134,7 +134,8 @@ for r in "${rows[@]}"; do
   read -r mn av p95 mx jit ok <<<"$(printf '%s\n' "$vals" | stats)"
   ic=""; il=""
   if [ "$ICMP" = 1 ] && have ping; then
-    out=$(ping -4 -n -q -c "$N" -W "${TO%.*}" "$ip" 2>/dev/null || true)
+    wto=${TO%.*}; [ "${wto:-0}" -ge 1 ] || wto=1
+    out=$(ping -4 -n -q -c "$N" -W "$wto" "$ip" 2>/dev/null || true)
     il=$(grep -oE '[0-9.]+% packet loss' <<<"$out" | cut -d% -f1); ic=$(grep -oE '= [0-9.]+/[0-9.]+' <<<"$out" | cut -d/ -f2)
   fi
   if [ "$CSV" = 1 ]; then
