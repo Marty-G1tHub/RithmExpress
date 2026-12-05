@@ -2,7 +2,7 @@
 # RithmExpress 公共函数。被各脚本 source；不单独执行。
 # 测试/演练：RX_ROOT=<目录> 把所有系统路径（/etc、/proc/sys、/var、/opt、/usr/local/bin）重定向到该目录下，不碰真实系统。
 # shellcheck disable=SC2034
-RX_VERSION="1.0.0"
+RX_VERSION="1.1.0"
 RX_HOME="${RX_HOME:-$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)}"
 RX_ROOT="${RX_ROOT:-}"
 RX_PROC="${RX_PROC:-$RX_ROOT/proc}"
