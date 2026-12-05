@@ -96,7 +96,7 @@ IP 规则带 `no-resolve`（客户端拿到网关纯 IP 时命中，不触发 DN
 ## 安全与开发
 
 - 所有修改都先备份到 `/var/backups/rithmexpress/<时间戳>/`（目录 700）；不收集、不上传任何数据；延迟测试只做 TCP 握手。
-- 测试（不碰真实系统，全部在临时假根目录里）：`bash tests/test.sh`（可选依赖 shellcheck / mihomo / sing-box / xray / python3，缺失时 SKIP）；仓库已配置 GitHub Actions（`.github/workflows/ci.yml`）自动执行测试与脱敏扫描。
+- 测试（不碰真实系统，全部在临时假根目录里）：`bash tests/test.sh`（可选依赖 shellcheck / mihomo / sing-box / xray / python3，缺失时 SKIP）。
 - 每个 clone 运行一次 `scripts/install-hooks.sh`：提交 / 推送前强制跑 `scripts/scan-secrets.sh`（工作树 + 历史）。把自己的真实 IP 等字面量逐行写进 `.scan-extra`（已 gitignore）。不要使用 `--no-verify`。
 
 ## 目录
@@ -108,5 +108,5 @@ lists/                                     域名 / 网段 / 探测目标 / 来�
 templates/sysctl-rithmexpress.conf.tpl     sysctl 模板
 tools/                                     route-check / latency-test / detect-cores / gen-core-snippets / pin-cores / gen-client-rules
 tests/                                     test.sh + fixtures
-scripts/ .githooks/ .github/workflows/     脱敏扫描、git 钩子与 CI 工作流
+scripts/ .githooks/                        脱敏扫描与 git 钩子
 ```
