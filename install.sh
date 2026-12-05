@@ -119,21 +119,40 @@ do_apply() {
 
 do_uninstall() {
   need_root
-  local b k v orig
+  local b k v orig conf_bak="" cur setv
   b=$(backup_dir); log "备份目录: $b"
-  [ -f "$RX_SYSCTL_CONF" ] && mv "$RX_SYSCTL_CONF" "$b/" && log "已移除 $RX_SYSCTL_CONF（备份在 $b）"
+  if [ -f "$RX_SYSCTL_CONF" ]; then
+    mv "$RX_SYSCTL_CONF" "$b/" && conf_bak="$b/$(basename "$RX_SYSCTL_CONF")"
+    log "已移除 $RX_SYSCTL_CONF（备份在 $b）"
+  fi
   [ -f "$RX_MODLOAD_CONF" ] && mv "$RX_MODLOAD_CONF" "$b/"
   orig="$RX_STATE_DIR/orig.env"
   for k in $RX_KEYS; do
     v=$( [ -f "$orig" ] && grep -m1 "^$k=" "$orig" | cut -d= -f2- ) || true
     if [ -z "$v" ]; then
-      # 没有原值记录：只有当前值仍是本工具设置的才回到内核默认
-      v=$(kernel_default "$k")
+      # 有原值记录但缺少该键（安装时内核不支持），跳过
       [ -f "$orig" ] && continue
+      # 没有原值记录：只有当前值仍是本工具配置所设值时，才回到内核默认，避免覆盖用户手工改动
+      cur=$(sc_get "$k" 2>/dev/null) || continue
+      if [ -n "$conf_bak" ]; then
+        setv=$(sed 's/#.*//' "$conf_bak" | awk -v key="$k" '
+          /=/ {
+            p = index($0, "=")
+            kk = substr($0, 1, p - 1); gsub(/[[:space:]]/, "", kk)
+            if (kk == key) {
+              vv = substr($0, p + 1); gsub(/^[[:space:]]+|[[:space:]]+$/, "", vv)
+              print vv; exit
+            }
+          }')
+      else
+        setv=""
+      fi
+      [ -n "$setv" ] && [ "$cur" = "$setv" ] || continue
+      v=$(kernel_default "$k")
     fi
     sc_has "$k" && sc_set "$k" "$v"
   done
-  log "已恢复安装前的 sysctl 值$([ -f "$orig" ] || echo '（无原值记录，回到内核默认）')"
+  log "已恢复安装前的 sysctl 值$([ -f "$orig" ] || echo '（无原值记录，仅将仍匹配本工具设定的键回到内核默认）')"
   if ! fake_mode && have sysctl; then sysctl --system >/dev/null 2>&1 || true; log "已重新加载其他 sysctl 配置（它们的设置优先）"; fi
   [ -d "$RX_STATE_DIR" ] && { cp -a "$RX_STATE_DIR" "$b/state"; rm -rf "$RX_STATE_DIR"; }
   if [ -L "$RX_BIN_LINK" ]; then rm -f "$RX_BIN_LINK"; fi
