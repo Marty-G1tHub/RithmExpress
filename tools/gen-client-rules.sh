@@ -15,7 +15,7 @@ set -euo pipefail
 GROUP=""; FMT=""; OUTF=""; NOIP=0
 while [ $# -gt 0 ]; do
   case "$1" in --group) GROUP="${2:?}"; shift ;; --format) FMT="${2:?}"; shift ;; -o|--out) OUTF="${2:?}"; shift ;; --no-ip) NOIP=1 ;;
-    -h|--help) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; *) die "未知参数: $1" ;; esac; shift
+    -h|--help) print_help "$0"; exit 0 ;; *) die "未知参数: $1" ;; esac; shift
 done
 case "$FMT" in
   mihomo|mihomo-provider|mihomo-fakeip-filter|sing-box|sing-box-ruleset) ;;
@@ -27,12 +27,12 @@ case "$FMT" in mihomo|sing-box) [ -n "$GROUP" ] || die "--format $FMT 需要 --g
 ipl() { [ $NOIP = 1 ] || cidrs; }
 STAMP="RithmExpress $RX_VERSION · $(domains | wc -l) 域名 / $(ipl | wc -l) 网段 · 来源见 lists/SOURCES.md"
 
-# 若规则含 YAML 保留字符（如组名里的 ": "、"#"、引号等），用单引号安全包裹；普通组名保持裸行以兼容现有用法
-yaml_rule() {
-  local s=$1 sq="'" re_special re_lead
+# 若组名含 YAML 保留字符/首尾空白（如 ": "、"#"、尾随空格），用单引号安全包裹；普通组名保持裸行兼容现有用法
+yaml_rule() { # 整行 组名
+  local s=$1 g=${2:-} sq="'" re_special re_lead
   re_special="[]['\":#{}]"
   re_lead='^[[:space:]*?&!|>@`%]'
-  if [[ "$s" =~ $re_special || "$s" =~ $re_lead ]]; then
+  if [[ "$s" =~ $re_special || "$g" =~ $re_lead || "$g" =~ [[:space:]]$ ]]; then
     printf "  - '%s'\n" "${s//"$sq"/"$sq$sq"}"
   else
     printf '  - %s\n' "$s"
@@ -43,8 +43,8 @@ gen() {
   case "$FMT" in
     mihomo)
       echo "  # --- RithmExpress: Rithmic / ATAS → $GROUP（$STAMP）。放在 GEOIP / MATCH 之前 ---"
-      domains | while read -r d; do yaml_rule "DOMAIN-SUFFIX,$d,$GROUP"; done
-      ipl | while read -r c; do yaml_rule "IP-CIDR,$c,$GROUP,no-resolve"; done ;;
+      domains | while read -r d; do yaml_rule "DOMAIN-SUFFIX,$d,$GROUP" "$GROUP"; done
+      ipl | while read -r c; do yaml_rule "IP-CIDR,$c,$GROUP,no-resolve" "$GROUP"; done ;;
     mihomo-provider)
       echo "# $STAMP"
       echo "# 用法（mihomo / OpenClash）："
