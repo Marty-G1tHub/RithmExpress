@@ -24,7 +24,7 @@ while [ $# -gt 0 ]; do
     --check) MODE=check ;; --apply) MODE=apply ;; --remove|--uninstall) MODE=remove ;;
     --core) CORE="${2:?}"; shift ;; --config) CFG="${2:?}"; shift ;; --outbound) OUTB="${2:?}"; shift ;;
     --restart) RESTART=1 ;; --unit) UNIT="${2:?}"; shift ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) print_help "$0"; exit 0 ;;
     *) die "未知参数: $1" ;;
   esac; shift
 done
@@ -70,13 +70,22 @@ JQ_SB_ADD='
   | .route.rules = ((.route.rules // []) | insert_after_pre([{type:"logical",mode:"or",rules:[{domain_suffix:$d},{ip_cidr:$c}],outbound:$t}]))'
 JQ_SB_LEGACY='[.route.rules[]? | select((((.domain_suffix // []) | index("rithmic.com")) != null) and has("ip_cidr"))] | length > 0'
 
-validate() { # core file -> 0 ok / 1 fail / 2 跳过
-  local core=$1 f=$2 b vf rc
-  case "$core" in
-    xray) b=$(command -v xray || true); [ -n "$b" ] || return 2 ;;
-    sing-box) b=$(command -v sing-box || true); [ -n "$b" ] || return 2 ;;
-    *) return 2 ;;
-  esac
+validate() { # core file [unit] -> 0 ok / 1 fail / 2 跳过
+  # 优先用 systemd 单元 ExecStart 里的二进制绝对路径（非 PATH 部署如面板安装），找不到再查 PATH
+  local core=$1 f=$2 unit=${3:-} b="" vf rc rec
+  if [ -n "$unit" ] && [ "$unit" != - ]; then
+    rec=$(rx_unit_execstart "$unit" 2>/dev/null | rx_execstart_pick)
+    [ -n "$rec" ] && b=$(rx_execstart_path "$rec")
+    [ -n "$b" ] && [ -x "$b" ] || b=""
+  fi
+  if [ -z "$b" ]; then
+    case "$core" in
+      xray) b=$(command -v xray || true) ;;
+      sing-box) b=$(command -v sing-box || true) ;;
+      *) return 2 ;;
+    esac
+  fi
+  [ -n "$b" ] || return 2
   vf=$(mktemp) || return 1
   case "$core" in
     xray) "$b" run -test -config "$f" >"$vf" 2>&1 ;;
@@ -91,6 +100,12 @@ process() { # core cfg unit
   local core=$1 f=$2 unit=$3 strip tagq add added=0 tag mk=0 cur new tmp b vr legacy=0
   [ -d "$f" ] && { warn "$core: $f 是目录（多文件配置），请用 --config 指定含路由规则的那个文件"; return 1; }
   [ -f "$f" ] || { warn "$core: 配置不存在 $f"; return 1; }
+  if [ -L "$f" ]; then  # 软链接：备份与写回都作用于真实目标，保留链接本身
+    local real; real=$(readlink -f "$f")
+    [ -n "$real" ] && [ -f "$real" ] || { warn "$core: 软链接目标不存在 $f"; return 1; }
+    log "$core: $f 是软链接，作用于真实文件 $real"
+    f=$real
+  fi
   jq -e . "$f" >/dev/null 2>&1 || { warn "$core: $f 不是纯 JSON（含注释？），跳过；请用 gen-core-snippets.sh 手动粘贴"; return 1; }
   case "$core" in
     xray) strip=$JQ_XRAY_STRIP; tagq=$JQ_XRAY_TAG; add=$JQ_XRAY_ADD ;;
@@ -102,7 +117,17 @@ process() { # core cfg unit
   cur=$(jq --arg rt "$RX_TAG" --arg added "$added" "$strip" "$f") || return 1
   if [ "$MODE" = remove ]; then new=$cur
   else
-    tag=$OUTB; [ -n "$tag" ] || tag=$(jq -r "$tagq" <<<"$cur")
+    tag=$OUTB
+    if [ -n "$tag" ]; then  # 显式 --outbound 必须存在且为直连类型，防写入失效/误分流配置
+      local okq
+      case "$core" in
+        xray) okq='[.outbounds[]? | select(.tag == $t and .protocol == "freedom")] | length > 0' ;;
+        sing-box) okq='[.outbounds[]? | select(.tag == $t and .type == "direct")] | length > 0' ;;
+      esac
+      jq -e --arg t "$tag" "$okq" <<<"$cur" >/dev/null 2>&1 || { warn "$core: --outbound $tag 不存在或不是直连出站（xray 需 freedom / sing-box 需 direct），未改动 $f"; return 1; }
+    else
+      tag=$(jq -r "$tagq" <<<"$cur")
+    fi
     [ -n "$tag" ] || { tag=rx-direct; mk=1; }
     new=$(jq --arg rt "$RX_TAG" --arg t "$tag" --arg mkout "$mk" --argjson d "$D" --argjson c "$C" "$add" <<<"$cur") || return 1
   fi
@@ -129,7 +154,7 @@ process() { # core cfg unit
     warn "$core: 写入临时配置失败（磁盘满或权限不足？），未改动 $f"
     return 1
   fi
-  validate "$core" "$tmp"; vr=$?
+  validate "$core" "$tmp" "$unit"; vr=$?
   if [ $vr = 1 ]; then rm -f "$tmp"; TMP_CLEANUP=""; warn "$core: 新配置校验失败，未改动（原文件未动，备份 $b）"; return 1; fi
   [ $vr = 2 ] && warn "$core: 找不到 $core 二进制，跳过校验"
   if ! mv "$tmp" "$f"; then
