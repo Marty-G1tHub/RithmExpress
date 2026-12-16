@@ -250,7 +250,8 @@ grep -q "^  - 'DOMAIN-SUFFIX,rithmic.com,Proxy '$" <<<"$M_TS" && ok "mihomo 尾�
 e=0; for s in install.sh tools/pin-cores.sh tools/gen-client-rules.sh tools/detect-cores.sh tools/latency-test.sh tools/route-check.sh tools/gen-core-snippets.sh; do
   h=$("./$s" --help 2>&1) || e=1
   [ -n "$h" ] || e=1
-  case "$h" in *"set -"*) e=1 ;; esac
+  printf '%s
+' "$h" | grep -q '^set -' && e=1
 done
 [ $e = 0 ] && ok "各脚本 --help 只输出注释块（无代码行泄漏）" || bad "--help 泄漏代码行"
 
