@@ -30,7 +30,7 @@ rithmexpress latency              # 到 Rithmic / ATAS 网关的延迟（支持 
 rithmexpress route                # 出口路由检查（支持 --region / --trace）
 ```
 
-回滚：`sudo ./install.sh --uninstall`（或 `sudo rithmexpress uninstall`）——删除调优文件，按安装前记录的原值恢复，删除 `/opt/rithmexpress` 与命令链接；备份保留在 `/var/backups/rithmexpress/`。
+回滚：`sudo ./install.sh --uninstall`（或 `sudo rithmexpress uninstall`）——删除调优文件，按安装前记录的原值恢复，删除命令链接；备份保留在 `/var/backups/rithmexpress/`。注意：若正从已安装的 `/opt/rithmexpress` 运行卸载（`sudo rithmexpress uninstall`），工具目录本身会保留并给出提示（不删正在执行的脚本目录），卸载后手动 `sudo rm -rf /opt/rithmexpress` 即可；从 clone 目录运行 `./install.sh --uninstall` 则会一并删除 `/opt/rithmexpress`。
 
 ## 服务器调优（install.sh）
 
@@ -46,7 +46,7 @@ rithmexpress route                # 出口路由检查（支持 --region / --tra
 | `tcp_rmem` / `tcp_wmem` / `rmem_max` / `wmem_max` | 上限 16MB（`--buf-mb N`） | 带宽 × RTT 较大时不被缓冲上限卡住 |
 
 - 首次 `--apply` 把这些键的原值记到 `/var/lib/rithmexpress/orig.env`；重复 `--apply` 只更新配置、不覆盖原值。
-- `--check` 会列出其他 sysctl 文件里设置了同名键的地方（卸载后它们重新生效）。
+- `--check` 会列出其他 sysctl 文件里设置了同名键的地方（卸载后它们重新生效）；`default_qdisc` 行还会只读显示默认网卡的实际队列（`tc qdisc`）——sysctl 默认值改了不等于已启动网卡立即切换，与计划不同需重启或手动 `tc` 切换。
 - 容器 / 老内核里不存在的键会警告并跳过。
 - 注意：Go 实现的代理核心（xray / sing-box / hysteria2）会在套接字层自设保活参数；若实盘中静默连接（如 Order / PnL Plant）偶发断流，请同时留意 Xray `policy.levels.0.connIdle`（默认 300s，`rithmexpress detect` 会提示）。
 
@@ -65,7 +65,8 @@ sudo rithmexpress pin --remove            # 移除（同样备份、校验）
 - 自定义路径：`rithmexpress pin --apply --core xray --config /path/to/config.json [--outbound 直连出站tag] [--unit 单元名]`。
 - 直连出站自动选择：xray 第一个带 tag 的 `freedom`，sing-box 第一个带 tag 的 `direct`；都没有时新增 `rx-direct`（xray 附带 `domainStrategy: UseIPv4`，移除时一并删除）。
 - **sing-box 语义与顺序**：服务端钉死采用 `type: "logical", mode: "or"` 独立匹配 `domain_suffix` 与 `ip_cidr`（避免单规则混写按 `AND` 匹配导致纯 IP 行情连接漏过），并自动插入在配置开头连续的 `sniff` / `resolve` / `hijack-dns` 预处理动作之后；v1.0.0 旧版合并规则在重新 `pin --apply` 时会自动升级。
-- 带注释的 JSON、多文件目录不会自动修改，请用 `rithmexpress snippets --core xray|sing-box` 手动粘贴。
+- 带注释的 JSON、多文件目录不会自动修改，请用 `rithmexpress snippets --core xray|sing-box` 手动粘贴。配置文件是软链接时，备份与写回作用于真实目标、保留链接；显式 `--outbound` 必须是已存在的直连出站（xray `freedom` / sing-box `direct`），否则拒绝写入；校验优先用 systemd 单元 `ExecStart` 里的二进制路径（非 PATH 部署也能校验）。
+- `rithmexpress detect` 的钉死审计区分：指向非直连出站（假钉死）、xray 缺域名/IP 规则、排在其他转发规则之后（`blackhole`/`dns`/`api` 等系统规则不算截胡），并提示钉死出站未设 IPv4 优先策略（`UseIPv4` / `ipv4_only`）。
 - **Hysteria2**（apernet/hysteria v2）使用 YAML ACL，不自动修改：`rithmexpress snippets --core hysteria2` 生成 `acl.inline` 行，放在最前面。
 - 清单更新后重新 `pin --apply` 即可（幂等，按新清单替换）。
 
