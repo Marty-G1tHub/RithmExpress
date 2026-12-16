@@ -11,7 +11,7 @@ set -euo pipefail
 . "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
 CORE=""; OUT=""
 while [ $# -gt 0 ]; do
-  case "$1" in --core) CORE="${2:?}"; shift ;; --outbound) OUT="${2:?}"; shift ;; -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;; *) die "未知参数: $1" ;; esac; shift
+  case "$1" in --core) CORE="${2:?}"; shift ;; --outbound) OUT="${2:?}"; shift ;; -h|--help) print_help "$0"; exit 0 ;; *) die "未知参数: $1" ;; esac; shift
 done
 [ -n "$CORE" ] || die "需要 --core xray|sing-box|hysteria2|all"
 have jq || die "需要 jq（apt install -y jq）"
