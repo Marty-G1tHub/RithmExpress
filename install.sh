@@ -23,7 +23,7 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --check) MODE=check ;; --apply) MODE=apply ;; --uninstall|--remove) MODE=uninstall ;; --status) MODE=status ;;
     --no-bbr) BBR=0 ;; --keepalive) KA="${2:?}"; shift ;; --buf-mb) BUF_MB="${2:?}"; shift ;; --no-kit) KIT=0 ;;
-    -h|--help) sed -n '2,19p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) print_help "$0"; exit 0 ;;
     *) die "未知参数: $1（--help 查看用法）" ;;
   esac; shift
 done
@@ -67,12 +67,24 @@ conflicts() { # 其他 sysctl 文件里设置了同名键的（只提示）
   return 0
 }
 
+actual_qdisc() { # -> "网卡 实际队列"（真实系统只读；sysctl 默认值不等于已启动网卡的实际 qdisc）
+  fake_mode && return 0
+  have ip && have tc || return 0
+  local dev q
+  dev=$(ip -4 route show default 2>/dev/null | head -1 | rx_route_dev)
+  [ -n "$dev" ] || return 0
+  q=$(tc qdisc show dev "$dev" 2>/dev/null | rx_qdisc_name)
+  [ -n "$q" ] && echo "$dev $q"
+  return 0
+}
 show_table() {
   printf '  %-40s %-28s %s\n' "键" "当前" "计划"
   local k v cur
   while IFS='=' read -r k v; do
     cur=$(sc_get "$k" 2>/dev/null || echo "(无此键)")
-    printf '  %-40s %-28s %s%s\n' "$k" "$cur" "$v" "$([ "$cur" = "$v" ] && echo "  ✓")"
+    aq=""; [ "$k" = net.core.default_qdisc ] && aq=$(actual_qdisc)
+    printf '  %-40s %-28s %s%s%s\n' "$k" "$cur" "$v" "$([ "$cur" = "$v" ] && echo "  ✓")" \
+      "$([ -n "$aq" ] && echo "  （网卡 ${aq% *} 实际队列: ${aq#* }，与计划不同需重启或 tc 手动切换）")"
   done < <(planned)
 }
 
@@ -100,7 +112,7 @@ do_apply() {
   render_conf >"$RX_SYSCTL_CONF.tmp" && chmod 644 "$RX_SYSCTL_CONF.tmp" && mv "$RX_SYSCTL_CONF.tmp" "$RX_SYSCTL_CONF"
   log "写入 $RX_SYSCTL_CONF"
   if [ "$BBR" = 1 ] && grep -q '^net.ipv4.tcp_congestion_control=bbr' "$RX_SYSCTL_CONF"; then
-    mkdir -p "$(dirname "$RX_MODLOAD_CONF")"; echo tcp_bbr >"$RX_MODLOAD_CONF"; log "开机加载 tcp_bbr → $RX_MODLOAD_CONF"
+    mkdir -p "$(dirname "$RX_MODLOAD_CONF")"; printf 'tcp_bbr\nsch_fq\n' >"$RX_MODLOAD_CONF"; log "开机加载 tcp_bbr / sch_fq → $RX_MODLOAD_CONF"
   else rm -f "$RX_MODLOAD_CONF"; fi
   sc_load_file "$RX_SYSCTL_CONF"; log "已生效（无需重启任何服务；已有连接的拥塞控制不变，新连接生效）"
   printf 'VERSION=%s\nBBR=%s\nKEEPALIVE=%s\nBUF_MB=%s\nINSTALLED=%s\nBACKUP=%s\n' "$RX_VERSION" "$BBR" "$KA" "$BUF_MB" "$(date -Is)" "$b" >"$RX_STATE_DIR/install.env"
