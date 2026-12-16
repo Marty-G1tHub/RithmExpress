@@ -9,6 +9,7 @@
 set -uo pipefail
 # shellcheck source=../lib/common.sh
 . "$(dirname "$(readlink -f "$0")")/../lib/common.sh"
+export LC_ALL=C  # 小数点恒为 .，防非 C locale 下 EPOCHREALTIME/awk 把耗时算错
 N=5; TO=3; INTERVAL=0.2; ICMP=0; CSV=0; REGION=""; TG=(); TARGETS="$RX_HOME/lists/probe-targets.txt"
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -20,7 +21,7 @@ while [ $# -gt 0 ]; do
     --csv) CSV=1 ;;
     --target) TG+=("${2:?}"); shift ;;
     --targets) TARGETS="${2:?}"; shift ;;
-    -h|--help) sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) print_help "$0"; exit 0 ;;
     *) die "未知参数: $1" ;;
   esac; shift
 done
@@ -30,10 +31,15 @@ done
 
 rows=()
 if [ ${#TG[@]} -gt 0 ]; then
-  for t in "${TG[@]}"; do [[ "$t" == *:* ]] || die "--target 格式 host:port"; rows+=("${t%:*} ${t%:*} ${t##*:}"); done
+  for t in "${TG[@]}"; do
+    [[ "$t" == *:* && -n "${t%:*}" ]] || die "--target 格式 host:port"
+    valid_port "${t##*:}" || die "--target 端口须为 1..65535 整数: $t"
+    rows+=("${t%:*} ${t%:*} ${t##*:}")
+  done
 else
   while read -r l h p; do
     [ -n "$REGION" ] && [[ "$l" != "$REGION"* ]] && continue
+    valid_port "$p" || die "目标文件端口须为 1..65535 整数: $l $h $p"
     rows+=("$l $h $p")
   done < <(sed 's/#.*//' "$TARGETS" | awk 'NF>=3')
 fi
@@ -67,7 +73,7 @@ tcp_ms_bash() { # ip port timeout -> ms（失败输出空）
       exec 3<>"/dev/tcp/$1/$2" || exit 1
       t1=$EPOCHREALTIME
       exec 3>&-
-      awk -v a="$t0" -v b="$t1" "BEGIN{printf \"%.2f\", (b-a)*1000}"
+      LC_ALL=C awk -v a="$t0" -v b="$t1" "BEGIN{printf \"%.2f\", (b-a)*1000}"
     ' _ "$ip" "$port" 2>/dev/null
   else
     local s e
@@ -92,7 +98,7 @@ ENGINE=bash
 if [ "${RX_LATENCY_ENGINE:-auto}" != bash ] && have python3; then ENGINE=python3; fi
 
 stats() { # stdin: ms per line -> "min avg p95 max jitter ok"
-  awk '
+  LC_ALL=C awk '
     NF {
       v = $1 + 0
       a[++n] = v
