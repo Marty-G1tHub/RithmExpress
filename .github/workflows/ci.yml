@@ -1,0 +1,22 @@
+name: CI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: 安装校验工具
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck jq
+      - name: 语法检查 (bash -n)
+        run: |
+          set -euo pipefail
+          for f in install.sh uninstall.sh rithmexpress lib/common.sh tools/*.sh scripts/*.sh tests/test.sh .githooks/pre-commit .githooks/pre-push; do
+            bash -n "$f"
+          done
+      # severity 与排除项沿用 tests/test.sh 既有标准，不另降级
+      - name: shellcheck (warning 级)
+        run: shellcheck -S warning -e SC1090,SC1091,SC2015 install.sh uninstall.sh rithmexpress lib/common.sh tools/*.sh scripts/*.sh tests/test.sh .githooks/pre-commit .githooks/pre-push
+      - name: 现有回归测试 (假根目录，不改真实系统)
+        run: bash tests/test.sh
