@@ -14,6 +14,7 @@ case "${1:-}" in
   *) echo "未知参数: $1" >&2; exit 2 ;;
 esac
 FAIL=0
+HTMP=""; trap '[ -n "${HTMP:-}" ] && rm -f "$HTMP"' EXIT
 hit() { FAIL=1; printf '\033[31m[LEAK?]\033[0m %s\n' "$*"; }
 
 # 允许：lists/rithmic-cidrs.txt 的“纯 CIDR 行（/24–/32，可带注释）”。
@@ -21,12 +22,12 @@ ALLOW_RE='^(history:)?lists/rithmic-cidrs\.txt:([0-9]+:)?([0-9]{1,3}\.){3}[0-9]{
 # 第三方公开端点：落在 lists/rithmic-cidrs.txt 或 scripts/scan-allow-public.txt 任一网段内的 IP 视为公开（Rithmic / ATAS 网关等）。
 #   注意：绝不要把自己服务器 / 家庭的 IP 写进这两个文件——它们会被放行。
 PUB_NET=(); PUB_MASK=()
-_i2n() { local IFS=. a b c d; read -r a b c d <<<"$1"; echo $(( (a<<24)|(b<<16)|(c<<8)|d )); }
+_i2n() { local IFS=. a b c d; read -r a b c d <<<"$1"; echo $(( (10#$a<<24)|(10#$b<<16)|(10#$c<<8)|10#$d )); }
 for _f in lists/rithmic-cidrs.txt scripts/scan-allow-public.txt; do
   [ -r "$_f" ] || continue
   while read -r _c; do
     [[ "$_c" =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}/([0-9]|[12][0-9]|3[0-2])$ ]] || continue
-    _l=${_c#*/}; _m=$(( _l == 0 ? 0 : (0xFFFFFFFF << (32-_l)) & 0xFFFFFFFF ))
+    _l=${_c#*/}; _m=$(( 10#$_l == 0 ? 0 : (0xFFFFFFFF << (32-10#$_l)) & 0xFFFFFFFF ))
     [ "$_l" -ge 16 ] || continue                       # 不放行大于 /16 的段
     PUB_NET+=( $(( $(_i2n "${_c%/*}") & _m )) ); PUB_MASK+=( "$_m" )
   done < <(sed -e 's/#.*//' -e 's/[[:space:]]//g' "$_f")
