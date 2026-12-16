@@ -3,7 +3,7 @@
   "inbounds": [{"type": "mixed", "tag": "mixed-in", "listen": "127.0.0.1", "listen_port": 10810}],
   "outbounds": [
     {"type": "direct", "tag": "direct"},
-    {"type": "direct", "tag": "via-upstream"}
+    {"type": "socks", "tag": "via-upstream", "server": "127.0.0.1", "server_port": 1080}
   ],
   "route": {
     "rules": [
