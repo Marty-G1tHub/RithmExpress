@@ -8,7 +8,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: 安装校验工具
-        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends shellcheck jq
+        run: |
+          sudo apt-get update || true
+          sudo apt-get install -y --no-install-recommends shellcheck jq || { command -v shellcheck && command -v jq; }
       - name: 语法检查 (bash -n)
         run: |
           set -euo pipefail
