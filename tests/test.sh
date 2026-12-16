@@ -36,7 +36,7 @@ done < <(sed 's/#.*//' lists/probe-targets.txt | awk 'NF>=3')
 [ $pt_bad = 0 ] && ok "探测目标 IP 均在清单内"
 
 echo "== 公共函数（前导零 / ExecStart 解析 / 隧道与策略路由识别）"
-[ "$(ip2int 010.08.09.1)" = 168298753 ] && ok "ip2int 前导零按十进制（08/09 不崩溃、010 不变 8）" || bad "ip2int 前导零"
+[ "$(ip2int "$(ipj 010 08 09 1)")" = 168298753 ] && ok "ip2int 前导零按十进制（08/09 不崩溃、010 不变 8）" || bad "ip2int 前导零"
 valid_port 443 && valid_port 65535 && ! valid_port 0 && ! valid_port 65536 && ! valid_port abc && ! valid_port "" && ok "valid_port 边界" || bad "valid_port"
 [ "$(rx_cfg_from_argv sing-box '/usr/bin/sing-box -D /var/lib/sing-box -C /etc/sing-box run')" = /etc/sing-box ] \
   && [ "$(rx_cfg_from_argv sing-box '/usr/bin/sing-box -D /var/lib/sing-box -c /etc/sing-box/config.json run')" = /etc/sing-box/config.json ] \
@@ -300,7 +300,7 @@ G="$T/sg"; mkdir -p "$G/scripts" "$G/lists"; cp scripts/scan-secrets.sh "$G/scri
   echo "home 9.9.9.0/8" >>lists/rithmic-cidrs.txt; echo "h $(ipj 9 8 7 6)" >e.md; [ "$(SS --tree-only)" = 1 ] && echo P5 || echo F5; rm e.md
   echo "gw.rlog" >x.rlog; [ "$(SS --tree-only)" = 1 ] && echo P6 || echo F6; rm x.rlog
   echo "leak $(ipj 203 0 114 8)" >h.md; git add -A >/dev/null; git commit -qm a; git rm -q h.md; git commit -qm b; [ "$(SS)" = 1 ] && echo P7 || echo F7
-  echo "ver 1.08.09.1" >i.md; bash scripts/scan-secrets.sh --tree-only >o.txt 2>&1; _rc=$?
+  echo "ver $(ipj 1 08 09 1)" >i.md; bash scripts/scan-secrets.sh --tree-only >o.txt 2>&1; _rc=$?
   [ $_rc = 1 ] && ! grep -q 'too great' o.txt && echo P8 || echo F8; rm i.md o.txt
 ) >"$T/sgo" 2>&1
 for i in 1 2 3 4 5 6 7 8; do grep -qx "P$i" "$T/sgo" && ok "扫描器回归 #$i" || bad "扫描器回归 #$i"; done
